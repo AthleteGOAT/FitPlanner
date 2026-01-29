@@ -1,0 +1,182 @@
+@page "/plans"
+@inject HttpClient Http
+@using System.Net.Http.Json
+@using FitPlanner.Shared.Models
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <div class="text-muted small">FitPlanner</div>
+        <h3 class="m-0">Planuri</h3>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary"
+                @onclick="LoadPlans"
+                disabled="@_loading">
+            Refresh
+        </button>
+    </div>
+</div>
+
+<div class="row g-3">
+    <!-- Create / Generate -->
+    <div class="col-12 col-lg-4">
+        <div class="card rounded-4 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div>
+                        <div class="text-muted small">Creează</div>
+                        <div class="fs-5 fw-semibold">Plan nou</div>
+                    </div>
+                    <span class="badge text-bg-light">Factory</span>
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label small text-muted">Nume</label>
+                    <input class="form-control" @bind="createName" placeholder="ex: Strength 8 weeks" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small text-muted">Obiectiv</label>
+                    <select class="form-select" @bind="createGoal">
+                        @foreach (var g in Enum.GetValues<GoalType>())
+                        {
+                            <option value="@g">@g</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button class="btn btn-primary"
+                            @onclick="CreatePlan"
+                            disabled="@_loading || string.IsNullOrWhiteSpace(createName)">
+                        + Creează
+                    </button>
+
+                    <button class="btn btn-outline-primary"
+                            @onclick="GeneratePlan"
+                            disabled="@_loading || string.IsNullOrWhiteSpace(createName)">
+                        Generează (Factory)
+                    </button>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(status))
+                {
+                    <div class="alert alert-info mt-3 mb-0">@status</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- List -->
+    <div class="col-12 col-lg-8">
+        <div class="card rounded-4 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div>
+                        <div class="text-muted small">Lista</div>
+                        <div class="fs-5 fw-semibold">Planuri existente</div>
+                    </div>
+                    <span class="badge text-bg-light">@((plans?.Count ?? 0)) total</span>
+                </div>
+
+                @if (_loading && plans is null)
+                {
+                    <div class="text-muted">Se încarcă...</div>
+                }
+                else if (plans is null || plans.Count == 0)
+                {
+                    <div class="border rounded-4 p-4 text-center">
+                        <div class="fw-semibold">Nu ai planuri încă</div>
+                        <div class="text-muted small mt-1">
+                            Creează unul din cardul din stânga sau generează cu Factory.
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush mt-2">
+                        @foreach (var p in plans.OrderByDescending(x => x.CreatedAtUtc))
+                        {
+                            <div class="list-group-item py-3">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <div class="fw-semibold">@p.Name</div>
+                                        <div class="text-muted small">
+                                            Creat: @p.CreatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                                        </div>
+                                    </div>
+                                    <span class="badge text-bg-light">@p.Goal</span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<PlanItem>? plans;
+    private string createName = "My plan";
+    private GoalType createGoal = GoalType.General;
+    private string? status;
+    private bool _loading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPlans();
+    }
+
+    private async Task LoadPlans()
+    {
+        try
+        {
+            _loading = true;
+            status = null;
+            plans = await Http.GetFromJsonAsync<List<PlanItem>>("api/plans");
+        }
+        catch (Exception ex)
+        {
+            status = "Load error: " + ex.Message;
+            plans = new List<PlanItem>();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task CreatePlan()
+    {
+        status = null;
+        _loading = true;
+
+        var resp = await Http.PostAsJsonAsync("api/plans", new { name = createName, goal = createGoal });
+        status = resp.IsSuccessStatusCode ? "Plan creat." : $"Error: {await resp.Content.ReadAsStringAsync()}";
+
+        await LoadPlans();
+        _loading = false;
+    }
+
+    private async Task GeneratePlan()
+    {
+        status = null;
+        _loading = true;
+
+        var resp = await Http.PostAsJsonAsync("api/plans/generate", new { name = createName, goal = createGoal });
+        status = resp.IsSuccessStatusCode ? "Plan generat (Factory Method)." : $"Error: {await resp.Content.ReadAsStringAsync()}";
+
+        await LoadPlans();
+        _loading = false;
+    }
+
+    public sealed class PlanItem
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public GoalType Goal { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
+    }
+}

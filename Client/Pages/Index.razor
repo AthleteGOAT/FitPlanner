@@ -1,0 +1,188 @@
+﻿@page "/"
+@using FitPlanner.Client.Services
+@inject DashboardApi DashboardApi
+@inject NavigationManager Nav
+
+<PageTitle>FitPlanner</PageTitle>
+
+<div class="fp-hero rounded-4 p-4 p-md-5 mb-4 shadow-sm">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div>
+            <h1 class="display-6 fw-semibold mb-2">FitPlanner</h1>
+            <div class="text-muted">Planifică. Urmărește. Progresează.</div>
+        </div>
+
+        <div class="d-flex gap-2">
+            <NavLink class="btn btn-primary btn-lg" href="/plans">+ Plan nou</NavLink>
+            <NavLink class="btn btn-outline-light btn-lg" href="/workouts">Vezi antrenamente</NavLink>
+        </div>
+
+
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="text-muted">Se încarcă dashboard...</div>
+}
+else if (_data is null)
+{
+    <div class="alert alert-warning">
+        Nu am putut încărca datele. Verifică API-ul <code>/api/dashboard</code>.
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-md-4">
+            <div class="card rounded-4 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted small">Planuri</div>
+                    <div class="fs-2 fw-bold">@_data.TotalPlans</div>
+
+                    <NavLink class="btn btn-sm btn-outline-secondary mt-2" href="/plans">
+                        Gestionează
+                    </NavLink>
+                </div>
+            </div>
+        </div>
+
+
+        <div class="col-12 col-md-4">
+            <div class="card rounded-4 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted small">Antrenamente</div>
+                    <div class="fs-2 fw-bold">@_data.TotalWorkouts</div>
+                    <div class="text-muted small">Exerciții total: @_data.TotalExercises</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-4">
+            <div class="card rounded-4 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted small">Următorul antrenament</div>
+
+                    @if (_data.NextWorkout is null)
+                    {
+                        <div class="fw-semibold">Nu ai workout-uri programate</div>
+
+                        <NavLink class="btn btn-sm btn-primary mt-2" href="/workouts">
+                            Programează
+                        </NavLink>
+                    }
+                    else
+                    {
+                        <div class="fs-4 fw-bold">@FormatDate(_data.NextWorkout.Date)</div>
+                        <div class="text-muted small">@_data.NextWorkout.ExercisesCount exerciții</div>
+
+                        <NavLink class="btn btn-sm btn-outline-primary mt-2" href="/workouts">
+                            Deschide
+                        </NavLink>
+                    }
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-12 col-lg-6">
+            <div class="card rounded-4 shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <h5 class="mb-0">Planuri recente</h5>
+                        <a class="link-secondary" href="/plans">Toate</a>
+                    </div>
+
+                    @if (_data.RecentPlans.Count == 0)
+                    {
+                        <div class="text-muted mt-3">Încă nu ai planuri.</div>
+                    }
+                    else
+                    {
+                        <div class="list-group list-group-flush mt-3">
+                            @foreach (var p in _data.RecentPlans)
+                            {
+                                <NavLink class="list-group-item list-group-item-action"
+                                         href="/plans">
+                                    <div class="d-flex justify-content-between">
+                                        <div class="fw-semibold">@p.Name</div>
+                                        <span class="badge text-bg-light">@p.Goal</span>
+                                    </div>
+                                    <div class="text-muted small">
+                                        @p.WorkoutsCount workout-uri • Ultimul: @(p.LastWorkoutDate is null ? "—" : FormatDate(p.LastWorkoutDate.Value))
+                                    </div>
+                                </NavLink>
+                            }
+                        </div>
+
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <div class="card rounded-4 shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <h5 class="mb-0">Ultimele antrenamente</h5>
+                        <a class="link-secondary" href="/workouts">Toate</a>
+                    </div>
+
+                    @if (_data.RecentWorkouts.Count == 0)
+                    {
+                        <div class="text-muted mt-3">Încă nu ai antrenamente.</div>
+                    }
+                    else
+                    {
+                        <div class="table-responsive mt-3">
+                            <table class="table align-middle mb-0">
+                                <thead>
+                                <tr class="text-muted small">
+                                    <th>Data</th>
+                                    <th>Exerciții</th>
+                                    <th>Note</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                @foreach (var w in _data.RecentWorkouts)
+                                {
+                                    <tr>
+                                        <td class="fw-semibold">@FormatDate(w.Date)</td>
+                                        <td>@w.ExercisesCount</td>
+                                        <td class="text-muted">
+                                            @Trunc(w.Notes, 36)
+                                        </td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private DashboardApi.DashboardDto? _data;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _data = await DashboardApi.GetAsync();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string FormatDate(DateOnly d) => d.ToString("dd MMM yyyy");
+    private static string Trunc(string? s, int max)
+        => string.IsNullOrWhiteSpace(s) ? "—" : (s.Length <= max ? s : s.Substring(0, max) + "…");
+}
